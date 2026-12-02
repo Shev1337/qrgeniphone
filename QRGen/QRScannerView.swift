@@ -223,18 +223,18 @@ struct QRScannerView: UIViewControllerRepresentable {
                 return
             }
 
-            if now >= nextZoomTime, zoomForSmallQR(code.bounds, scanner: scanner) {
-                nextZoomTime = now + 0.8
-                nextPhotoTime = max(nextPhotoTime, now + 0.55)
+            if now >= nextZoomTime, adjustZoomForQR(code.bounds, scanner: scanner) {
+                nextZoomTime = now + 0.65
+                nextPhotoTime = max(nextPhotoTime, now + 0.35)
             }
-            if recoveryTask == nil, recoveryAttempts < 4, now >= nextPhotoTime, now - targetSince >= 1.0 {
+            if recoveryTask == nil, recoveryAttempts < 6, now >= nextPhotoTime, now - targetSince >= 0.45 {
                 tryStillFrame(scanner, payload: code.payload, now: now)
             }
         }
 
         private func tryStillFrame(_ scanner: DataScannerViewController, payload: String, now: TimeInterval) {
             recoveryAttempts += 1
-            nextPhotoTime = now + 2
+            nextPhotoTime = now + 0.9
             recoveryTask = Task { [weak self, weak scanner] in
                 guard let self else { return }
                 defer { self.recoveryTask = nil }
@@ -256,7 +256,7 @@ struct QRScannerView: UIViewControllerRepresentable {
             }
         }
 
-        private func zoomForSmallQR(_ qr: CGRect, scanner: DataScannerViewController) -> Bool {
+        private func adjustZoomForQR(_ qr: CGRect, scanner: DataScannerViewController) -> Bool {
             let viewfinder = scanner.view.bounds
             let qrSize = max(qr.width, qr.height)
             guard viewfinder.width > 0, viewfinder.height > 0, qrSize > 0 else { return false }
@@ -265,14 +265,16 @@ struct QRScannerView: UIViewControllerRepresentable {
             let horizontalExtent = abs(qr.midX - viewfinder.midX) + qrSize * 0.8
             let verticalExtent = max(abs(qr.minY - viewfinder.midY), abs(qr.maxY + qrSize - viewfinder.midY))
             let zoomLimit = min(scanner.maxZoomFactor, scanner.minZoomFactor * 3.2)
-            let step = min(
-                min(viewfinder.width, viewfinder.height) * 0.39 / qrSize,
-                viewfinder.width * 0.48 / horizontalExtent,
-                viewfinder.height * 0.48 / verticalExtent,
-                zoomLimit / scanner.zoomFactor
+            let sizeStep = min(viewfinder.width, viewfinder.height) * 0.42 / qrSize
+            let safeStep = min(
+                viewfinder.width * 0.50 / horizontalExtent,
+                viewfinder.height * 0.50 / verticalExtent
             )
-            guard step >= 1.15 else { return false }
-            scanner.zoomFactor = min(zoomLimit, scanner.zoomFactor * step)
+            let step = sizeStep >= 1
+                ? min(sizeStep, safeStep, zoomLimit / scanner.zoomFactor)
+                : max(sizeStep, scanner.minZoomFactor / scanner.zoomFactor)
+            guard abs(step - 1) >= 0.08 else { return false }
+            scanner.zoomFactor = min(zoomLimit, max(scanner.minZoomFactor, scanner.zoomFactor * step))
             return true
         }
     }
@@ -291,7 +293,7 @@ private func numbersBelow(_ qr: CGRect, labels: [(number: String, bounds: CGRect
     let ranked: [(number: String, distance: CGFloat)] = labels.compactMap { label in
         let down = label.bounds.midY - qr.maxY
         let across = abs(label.bounds.midX - qr.midX)
-        guard down > 0, down <= qr.height * 1.45, across <= qr.width * 0.90 else { return nil }
+        guard down > 0, down <= qr.height * 2.20, across <= qr.width * 1.20 else { return nil }
         return (label.number, down + across)
     }
     var seen = Set<String>()

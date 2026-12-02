@@ -130,7 +130,7 @@ struct ScanNumberConsensus {
     mutating func isStable(payload: String, number: String, now: TimeInterval) -> Bool {
         if lastPayload == payload, lastNumber == number, now - lastTime <= 1.5 {
             // Avoid counting several callbacks for the same frame.
-            guard now - lastTime >= 0.1 else { return false }
+            guard now - lastTime >= 0.08 else { return false }
             matches += 1
         } else {
             matches = 1
@@ -138,7 +138,7 @@ struct ScanNumberConsensus {
         lastPayload = payload
         lastNumber = number
         lastTime = now
-        return matches >= 3
+        return matches >= 2
     }
 }
 
