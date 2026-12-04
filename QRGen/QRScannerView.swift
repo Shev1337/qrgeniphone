@@ -1,5 +1,8 @@
 import AVFoundation
+import CoreImage
+import ImageIO
 import SwiftUI
+import Vision
 import VisionKit
 
 struct ScannerSheet: View {
@@ -14,7 +17,7 @@ struct ScannerSheet: View {
 
     var body: some View {
         ZStack {
-            QRScannerView(
+            SilentQRScannerView(
                 onDetected: { detected = $0 },
                 onScan: finish,
                 onError: { message in
@@ -222,6 +225,385 @@ private struct ScannerCornerBrackets: Shape {
 
         return path
     }
+}
+
+private struct SilentQRScannerView: UIViewControllerRepresentable {
+    var onDetected: (ScanReading) -> Void
+    var onScan: (ScanReading) -> Void
+    var onError: (String) -> Void
+
+    func makeUIViewController(context: Context) -> SilentQRScannerViewController {
+        SilentQRScannerViewController(
+            onDetected: onDetected,
+            onScan: onScan,
+            onError: onError
+        )
+    }
+
+    func updateUIViewController(_ viewController: SilentQRScannerViewController, context: Context) {
+        viewController.onDetected = onDetected
+        viewController.onScan = onScan
+        viewController.onError = onError
+    }
+
+    static func dismantleUIViewController(
+        _ viewController: SilentQRScannerViewController,
+        coordinator: ()
+    ) {
+        viewController.stop()
+    }
+}
+
+private final class SilentQRScannerViewController: UIViewController,
+    AVCaptureVideoDataOutputSampleBufferDelegate,
+    AVCapturePhotoCaptureDelegate {
+    var onDetected: (ScanReading) -> Void
+    var onScan: (ScanReading) -> Void
+    var onError: (String) -> Void
+
+    private let session = AVCaptureSession()
+    private let videoOutput = AVCaptureVideoDataOutput()
+    private let photoOutput = AVCapturePhotoOutput()
+    private let visionQueue = DispatchQueue(
+        label: "com.qrarest.silent-scanner.vision",
+        qos: .userInitiated
+    )
+    private let ciContext = CIContext()
+    private var camera: AVCaptureDevice?
+    private var previewLayer: AVCaptureVideoPreviewLayer?
+    private var didFinish = false
+    private var lastVisionTime: TimeInterval = 0
+    private var nextZoomTime: TimeInterval = 0
+    private var nextPhotoTime: TimeInterval = 0
+    private var targetSince: TimeInterval = 0
+    private var targetLastSeen: TimeInterval = 0
+    private var targetPayload: String?
+    private var recoveredNumber: String?
+    private var recoveredAt: TimeInterval = 0
+    private var recoveryAttempts = 0
+    private var photoInFlight = false
+    private var pendingPhotoPayload: String?
+    private var latestFrame: CGImage?
+    private var latestFrameTime: TimeInterval = 0
+    private var consensus = ScanNumberConsensus()
+    private var previousReading: ScanReading?
+
+    init(
+        onDetected: @escaping (ScanReading) -> Void,
+        onScan: @escaping (ScanReading) -> Void,
+        onError: @escaping (String) -> Void
+    ) {
+        self.onDetected = onDetected
+        self.onScan = onScan
+        self.onError = onError
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .black
+        configureSession()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        previewLayer?.frame = view.bounds
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        start()
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        stop()
+    }
+
+    func stop() {
+        guard !didFinish else { return }
+        didFinish = true
+        visionQueue.async { [weak self] in
+            guard let self else { return }
+            if self.session.isRunning { self.session.stopRunning() }
+        }
+    }
+
+    private func configureSession() {
+        guard let camera = AVCaptureDevice.default(
+            .builtInWideAngleCamera,
+            for: .video,
+            position: .back
+        ), let input = try? AVCaptureDeviceInput(device: camera) else {
+            fail("Не удалось получить доступ к камере. Проверьте разрешение в настройках.")
+            return
+        }
+
+        self.camera = camera
+        session.beginConfiguration()
+        defer { session.commitConfiguration() }
+        session.sessionPreset = .photo
+
+        guard session.canAddInput(input) else {
+            fail("Не удалось запустить камеру на этом устройстве.")
+            return
+        }
+        session.addInput(input)
+
+        videoOutput.alwaysDiscardsLateVideoFrames = true
+        videoOutput.videoSettings = [
+            kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA)
+        ]
+        guard session.canAddOutput(videoOutput) else {
+            fail("Не удалось запустить видеопоток камеры.")
+            return
+        }
+        session.addOutput(videoOutput)
+        videoOutput.setSampleBufferDelegate(self, queue: visionQueue)
+
+        guard session.canAddOutput(photoOutput) else {
+            fail("Не удалось подготовить бесшумный кадр камеры.")
+            return
+        }
+        session.addOutput(photoOutput)
+        photoOutput.isHighResolutionCaptureEnabled = true
+
+        if let videoConnection = videoOutput.connection(with: .video),
+           videoConnection.isVideoOrientationSupported {
+            videoConnection.videoOrientation = .portrait
+        }
+        previewLayer = AVCaptureVideoPreviewLayer(session: session)
+        previewLayer?.videoGravity = .resizeAspectFill
+        if let previewLayer {
+            view.layer.insertSublayer(previewLayer, at: 0)
+        }
+    }
+
+    private func start() {
+        guard !didFinish else { return }
+        visionQueue.async { [weak self] in
+            guard let self, !self.didFinish, !self.session.isRunning else { return }
+            self.session.startRunning()
+        }
+    }
+
+    func captureOutput(
+        _ output: AVCaptureOutput,
+        didOutput sampleBuffer: CMSampleBuffer,
+        from connection: AVCaptureConnection
+    ) {
+        guard output === videoOutput, !didFinish,
+              let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastVisionTime >= 0.11 else { return }
+        lastVisionTime = now
+
+        if !photoOutput.isShutterSoundSuppressionSupported,
+           now - latestFrameTime >= 0.35 {
+            let image = CIImage(cvPixelBuffer: pixelBuffer)
+            latestFrame = ciContext.createCGImage(image, from: image.extent)
+            latestFrameTime = now
+        }
+
+        let barcodes = VNDetectBarcodesRequest()
+        barcodes.symbologies = [.qr]
+        let text = VNRecognizeTextRequest()
+        text.recognitionLevel = .fast
+        text.recognitionLanguages = ["en-US"]
+        text.usesLanguageCorrection = false
+        text.minimumTextHeight = 0.015
+
+        let handler = VNImageRequestHandler(
+            cvPixelBuffer: pixelBuffer,
+            orientation: .right,
+            options: [:]
+        )
+        do {
+            try handler.perform([barcodes, text])
+        } catch {
+            return
+        }
+
+        var codes: [(payload: String, bounds: CGRect)] = []
+        for observation in barcodes.results ?? [] {
+            guard let payload = observation.payloadStringValue,
+                  !payload.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                continue
+            }
+            codes.append((payload, scannerRect(observation.boundingBox)))
+        }
+        var labels: [(number: String, bounds: CGRect)] = []
+        for observation in text.results ?? [] {
+            guard let transcript = observation.topCandidates(1).first?.string,
+                  let number = findBusNumber(in: transcript) else { continue }
+            labels.append((number, scannerRect(observation.boundingBox)))
+        }
+
+        let ordered = codes.sorted { $0.bounds.area > $1.bounds.area }
+        guard let largest = ordered.first else { return }
+        let paired = ordered.lazy.map { code in
+            (code, numbersBelow(code.bounds, labels: labels))
+        }.first { !$0.1.isEmpty }
+        let code = paired?.0 ?? largest
+        let candidates = paired?.1 ?? []
+        let qrNumber = findBusNumber(in: code.payload.removingPercentEncoding ?? code.payload)
+        let detected = ScanReading(payload: code.payload, number: nil, candidates: candidates)
+        if previousReading?.payload != detected.payload || previousReading?.candidates != candidates {
+            previousReading = detected
+            let callback = onDetected
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !self.didFinish else { return }
+                callback(detected)
+            }
+        }
+
+        if targetPayload != code.payload || now - targetLastSeen > 3 {
+            targetPayload = code.payload
+            targetSince = now
+            recoveryAttempts = 0
+            recoveredNumber = nil
+        }
+        targetLastSeen = now
+
+        if let number = candidates.first ?? qrNumber {
+            if candidates.isEmpty || consensus.isStable(payload: code.payload, number: number, now: now) {
+                finish(payload: code.payload, number: number, candidates: candidates)
+            }
+            return
+        }
+
+        if now >= nextZoomTime, adjustZoom(for: code.bounds) {
+            nextZoomTime = now + 0.65
+            nextPhotoTime = max(nextPhotoTime, now + 0.35)
+        }
+        if !photoInFlight, recoveryAttempts < 6,
+           now >= nextPhotoTime, now - targetSince >= 0.45 {
+            captureSilentPhoto(payload: code.payload, now: now)
+        }
+    }
+
+    private func captureSilentPhoto(payload: String, now: TimeInterval) {
+        recoveryAttempts += 1
+        nextPhotoTime = now + 0.9
+
+        guard photoOutput.isShutterSoundSuppressionSupported else {
+            recoverFromLatestFrame(payload: payload, now: now)
+            return
+        }
+
+        photoInFlight = true
+        pendingPhotoPayload = payload
+        let settings = AVCapturePhotoSettings()
+        settings.flashMode = .off
+        settings.isHighResolutionPhotoEnabled = true
+        settings.isShutterSoundSuppressionEnabled = true
+        photoOutput.capturePhoto(with: settings, delegate: self)
+    }
+
+    func photoOutput(
+        _ output: AVCapturePhotoOutput,
+        didFinishProcessingPhoto photo: AVCapturePhoto,
+        error: Error?
+    ) {
+        guard output === photoOutput else { return }
+        let image = photo.cgImageRepresentation()
+        let payload = pendingPhotoPayload
+        visionQueue.async { [weak self] in
+            guard let self else { return }
+            self.photoInFlight = false
+            guard error == nil, let image, let payload else { return }
+            let number = ScanPhotoRecovery.busNumber(
+                in: image,
+                orientation: .right,
+                matching: payload
+            )
+            self.handleRecovered(number, payload: payload)
+        }
+    }
+
+    private func recoverFromLatestFrame(payload: String, now: TimeInterval) {
+        guard let latestFrame else { return }
+        let number = ScanPhotoRecovery.busNumber(
+            in: latestFrame,
+            orientation: .right,
+            matching: payload
+        )
+        handleRecovered(number, payload: payload, now: now)
+    }
+
+    private func handleRecovered(
+        _ number: String?,
+        payload: String,
+        now: TimeInterval? = nil
+    ) {
+        let completedAt = now ?? ProcessInfo.processInfo.systemUptime
+        guard !didFinish, targetPayload == payload,
+              completedAt - targetLastSeen < 3, let number else { return }
+        if recoveredNumber == number, completedAt - recoveredAt < 6 {
+            finish(payload: payload, number: number, candidates: [number])
+        } else {
+            recoveredNumber = number
+            recoveredAt = completedAt
+        }
+    }
+
+    private func adjustZoom(for qr: CGRect) -> Bool {
+        guard let camera else { return false }
+        let qrSize = max(qr.width, qr.height)
+        guard qrSize > 0 else { return false }
+
+        let horizontalExtent = abs(qr.midX - 0.5) + qrSize * 0.8
+        let verticalExtent = max(abs(qr.minY - 0.5), abs(qr.maxY + qrSize - 0.5))
+        let zoomLimit = min(camera.maxAvailableVideoZoomFactor, 3.2)
+        let sizeStep = 0.42 / qrSize
+        let safeStep = min(
+            0.50 / max(horizontalExtent, 0.01),
+            0.50 / max(verticalExtent, 0.01)
+        )
+        let current = camera.videoZoomFactor
+        let step = sizeStep >= 1
+            ? min(sizeStep, safeStep, zoomLimit / current)
+            : max(sizeStep, camera.minAvailableVideoZoomFactor / current)
+        guard abs(step - 1) >= 0.08 else { return false }
+
+        do {
+            try camera.lockForConfiguration()
+            defer { camera.unlockForConfiguration() }
+            camera.videoZoomFactor = min(zoomLimit, max(camera.minAvailableVideoZoomFactor, current * step))
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private func finish(payload: String, number: String, candidates: [String]) {
+        guard !didFinish else { return }
+        didFinish = true
+        if session.isRunning { session.stopRunning() }
+        let reading = ScanReading(payload: payload, number: number, candidates: candidates)
+        let callback = onScan
+        DispatchQueue.main.async { callback(reading) }
+    }
+
+    private func fail(_ message: String) {
+        guard !didFinish else { return }
+        didFinish = true
+        let callback = onError
+        DispatchQueue.main.async { callback(message) }
+    }
+}
+
+private func scannerRect(_ normalized: CGRect) -> CGRect {
+    CGRect(
+        x: normalized.minX,
+        y: 1 - normalized.maxY,
+        width: normalized.width,
+        height: normalized.height
+    )
 }
 
 struct QRScannerView: UIViewControllerRepresentable {
