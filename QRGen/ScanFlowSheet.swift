@@ -42,7 +42,7 @@ struct ScanFlowSheet: View {
             }
         }
         .presentationDetents(review == nil ? [.large] : [ReceiptConfirmationView.compactDetent, .large], selection: $detent)
-        .presentationDragIndicator(review == nil ? .automatic : .visible)
+        .presentationDragIndicator(review == nil ? .hidden : .visible)
         .alert("QRArest", isPresented: $showCameraError) {
             Button("ОК", role: .cancel) { dismiss() }
         } message: {
