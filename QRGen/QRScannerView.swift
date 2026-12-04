@@ -402,7 +402,7 @@ private final class SilentQRScannerViewController: UIViewController,
         guard now - lastVisionTime >= 0.11 else { return }
         lastVisionTime = now
 
-        if !photoOutput.isShutterSoundSuppressionSupported,
+        if !supportsSilentPhoto,
            now - latestFrameTime >= 0.35 {
             let image = CIImage(cvPixelBuffer: pixelBuffer)
             latestFrame = ciContext.createCGImage(image, from: image.extent)
@@ -490,7 +490,7 @@ private final class SilentQRScannerViewController: UIViewController,
         recoveryAttempts += 1
         nextPhotoTime = now + 0.9
 
-        guard photoOutput.isShutterSoundSuppressionSupported else {
+        guard supportsSilentPhoto else {
             recoverFromLatestFrame(payload: payload, now: now)
             return
         }
@@ -500,8 +500,20 @@ private final class SilentQRScannerViewController: UIViewController,
         let settings = AVCapturePhotoSettings()
         settings.flashMode = .off
         settings.isHighResolutionPhotoEnabled = true
-        settings.isShutterSoundSuppressionEnabled = true
-        photoOutput.capturePhoto(with: settings, delegate: self)
+        if #available(iOS 18.0, *) {
+            settings.isShutterSoundSuppressionEnabled = true
+            photoOutput.capturePhoto(with: settings, delegate: self)
+        } else {
+            photoInFlight = false
+            recoverFromLatestFrame(payload: payload, now: now)
+        }
+    }
+
+    private var supportsSilentPhoto: Bool {
+        if #available(iOS 18.0, *) {
+            return photoOutput.isShutterSoundSuppressionSupported
+        }
+        return false
     }
 
     func photoOutput(
