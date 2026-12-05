@@ -59,7 +59,7 @@ final class ScanFlowTests: XCTestCase {
         app.launch()
 
         let classicOnly = app.staticTexts["Магазины"]
-        if classicOnly.exists { holdAppearanceMark(in: app) }
+        if classicOnly.waitForExistence(timeout: 5) { holdAppearanceMark(in: app) }
         XCTAssertTrue(app.buttons["services.open.manual"].waitForExistence(timeout: 5))
         verifyServicesAppearance(in: app, expected: "blue", unexpected: "classic")
         holdAppearanceMark(in: app)
