@@ -37,117 +37,13 @@ struct BlueStartScreen: View {
     let onSwitchAppearance: () -> Void
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(spacing: 11) {
-                    AppearanceMark(imageName: "AppBrandBlue", onSwitch: onSwitchAppearance)
-                    Text("QRArest")
-                        .font(.title3.bold())
-                        .foregroundStyle(BlueAppearance.ink)
-                    Spacer()
-                }
-
-                HStack(spacing: 16) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("QR и чеки")
-                            .font(.title.bold())
-                            .accessibilityAddTraits(.isHeader)
-                        Text("Сканирование транспорта")
-                            .font(.subheadline)
-                            .foregroundStyle(.white.opacity(0.85))
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                    Image(systemName: "qrcode.viewfinder")
-                        .font(.system(size: 32, weight: .medium))
-                        .frame(width: 58, height: 58)
-                        .background(.white.opacity(0.13), in: RoundedRectangle(cornerRadius: 17))
-                        .accessibilityHidden(true)
-                }
-                .foregroundStyle(.white)
-                .padding(19)
-                .background(
-                    LinearGradient(colors: [BlueAppearance.navy, BlueAppearance.accent], startPoint: .topLeading, endPoint: .bottomTrailing),
-                    in: RoundedRectangle(cornerRadius: 24)
-                )
-
-                VStack(spacing: 0) {
-                    shortcut("История чеков", icon: "clock", identifier: "history.open.home", action: onHistory)
-                    Divider().overlay(BlueAppearance.line).padding(.leading, 58)
-                    shortcut("Ручной ввод", icon: "pencil", identifier: "services.open.manual", action: onServices)
-                }
-                .background(.white, in: RoundedRectangle(cornerRadius: 18))
-            }
-            .frame(maxWidth: 560)
-            .padding(.horizontal, 20)
-            .padding(.top, 14)
-            .padding(.bottom, 22)
-            .frame(maxWidth: .infinity)
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) { navigation }
-        .background { BlueAppearance.canvas.ignoresSafeArea() }
-    }
-
-    private var navigation: some View {
-        HStack(alignment: .bottom, spacing: 0) {
-            Label("Главная", systemImage: "house.fill")
-                .labelStyle(BlueTabLabel())
-                .foregroundStyle(BlueAppearance.accent)
-                .accessibilityAddTraits(.isSelected)
-                .frame(maxWidth: .infinity)
-
-            Button(action: onScan) {
-                Image(systemName: "qrcode.viewfinder")
-                    .font(.system(size: 27, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 62, height: 62)
-                    .background(BlueAppearance.accent, in: Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Сканировать QR-код")
-            .accessibilityIdentifier("scan.open")
-            .frame(maxWidth: .infinity)
-
-            Button(action: onServices) {
-                Label("Меню", systemImage: "line.3.horizontal")
-                    .labelStyle(BlueTabLabel())
-                    .foregroundStyle(BlueAppearance.muted)
-                    .frame(minWidth: 54, minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("services.open")
-            .frame(maxWidth: .infinity)
-        }
-        .frame(maxWidth: 560)
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background { Color.white.ignoresSafeArea(edges: .bottom) }
-        .overlay(alignment: .top) { Divider().overlay(BlueAppearance.line) }
-    }
-
-    private func shortcut(_ title: String, icon: String, identifier: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: icon)
-                    .foregroundStyle(BlueAppearance.accent)
-                    .frame(width: 34, height: 34)
-                    .background(BlueAppearance.canvas, in: RoundedRectangle(cornerRadius: 10))
-                    .accessibilityHidden(true)
-                Text(title).font(.subheadline.weight(.semibold))
-                Spacer(minLength: 6)
-                Image(systemName: "chevron.forward")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(BlueAppearance.muted)
-                    .accessibilityHidden(true)
-            }
-            .foregroundStyle(BlueAppearance.ink)
-            .padding(12)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(identifier)
+        MarketHomeScreen(
+            style: .blue,
+            onScan: onScan,
+            onServices: onServices,
+            onHistory: onHistory,
+            onSwitchAppearance: onSwitchAppearance
+        )
     }
 }
 

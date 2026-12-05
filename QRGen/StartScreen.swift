@@ -1,175 +1,471 @@
 import SwiftUI
 
+struct MarketHomeStyle {
+    let canvas: Color
+    let search: Color
+    let accent: Color
+    let accentDark: Color
+    let softAccent: Color
+    let ink: Color
+    let muted: Color
+    let line: Color
+    let promoStart: Color
+    let promoEnd: Color
+    let logoName: String
+
+    static let classic = MarketHomeStyle(
+        canvas: Color(hex: "FFF9F8"),
+        search: Color(hex: "F7EEF0"),
+        accent: Brand.coral,
+        accentDark: Brand.burgundy,
+        softAccent: Brand.blush,
+        ink: Brand.ink,
+        muted: Brand.muted,
+        line: Brand.line,
+        promoStart: Color(hex: "D92755"),
+        promoEnd: Color(hex: "FF916D"),
+        logoName: "AppBrandMark"
+    )
+
+    static let blue = MarketHomeStyle(
+        canvas: Color(hex: "F5F8FF"),
+        search: Color(hex: "EAF0FC"),
+        accent: BlueAppearance.accent,
+        accentDark: BlueAppearance.navy,
+        softAccent: Color(hex: "E4ECFF"),
+        ink: BlueAppearance.ink,
+        muted: BlueAppearance.muted,
+        line: BlueAppearance.line,
+        promoStart: Color(hex: "173FB6"),
+        promoEnd: Color(hex: "5E8BFF"),
+        logoName: "AppBrandBlue"
+    )
+}
+
 struct StartScreen: View {
     let onScan: () -> Void
     let onServices: () -> Void
     let onHistory: () -> Void
     let onSwitchAppearance: () -> Void
 
-    private let plannedSections = [
-        ("Магазины", "cart"), ("Госуслуги", "building.columns"),
-        ("Платежи", "creditcard"), ("Переводы", "arrow.left.arrow.right"),
-        ("Поездки", "airplane"), ("Работа", "briefcase"),
-        ("Банк", "banknote"), ("Акции", "tag")
+    var body: some View {
+        MarketHomeScreen(
+            style: .classic,
+            onScan: onScan,
+            onServices: onServices,
+            onHistory: onHistory,
+            onSwitchAppearance: onSwitchAppearance
+        )
+    }
+}
+
+struct MarketHomeScreen: View {
+    let style: MarketHomeStyle
+    let onScan: () -> Void
+    let onServices: () -> Void
+    let onHistory: () -> Void
+    let onSwitchAppearance: () -> Void
+
+    private let serviceItems: [(title: String, symbol: String)] = [
+        ("Магазины", "bag.fill"),
+        ("Мой банк", "creditcard.fill"),
+        ("Платежи", "receipt.fill"),
+        ("Переводы", "arrow.left.arrow.right"),
+        ("QR-генератор", "qrcode"),
+        ("История чеков", "clock.fill"),
+        ("Билеты", "ticket.fill"),
+        ("Помощь", "questionmark.circle.fill")
     ]
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                brand
-                searchPreview
-                banner
-                plannedGrid
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 20) {
+                header
+                searchBar
+                promoCard
+                services
+                quickActions
+                offers
             }
-            .frame(maxWidth: 560)
+            .frame(maxWidth: 600)
             .frame(maxWidth: .infinity)
-            .padding(.horizontal, 20)
-            .padding(.vertical, 18)
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
+            .padding(.bottom, 24)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { navigationBar }
-        .background { Color.white.ignoresSafeArea() }
+        .background { style.canvas.ignoresSafeArea() }
     }
 
-    private var brand: some View {
+    private var header: some View {
         HStack(spacing: 11) {
-            AppearanceMark(imageName: "AppBrandMark", onSwitch: onSwitchAppearance)
+            AppearanceMark(imageName: style.logoName, onSwitch: onSwitchAppearance)
 
             VStack(alignment: .leading, spacing: 1) {
-                Text("QRArest").font(.headline.bold()).foregroundStyle(Brand.ink)
-                Text("Рабочее место контролёра").font(.caption).foregroundStyle(Brand.muted)
+                Text("QRArest")
+                    .font(.headline.bold())
+                    .foregroundStyle(style.ink)
+                Text("Транспорт и QR рядом")
+                    .font(.caption)
+                    .foregroundStyle(style.muted)
             }
+
             Spacer(minLength: 8)
+
             Button(action: onHistory) {
-                Image(systemName: "clock")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(Brand.coral)
-                    .frame(width: 44, height: 42)
-                    .background(Brand.blush, in: RoundedRectangle(cornerRadius: 14))
+                Image(systemName: "bell")
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(style.ink)
+                    .frame(width: 42, height: 42)
+                    .background(.white, in: Circle())
+                    .overlay { Circle().strokeBorder(style.line) }
             }
             .buttonStyle(.plain)
             .accessibilityLabel("История чеков")
-            .accessibilityIdentifier("history.open.home")
+            .accessibilityIdentifier("history.shortcut")
         }
     }
 
-    private var searchPreview: some View {
+    private var searchBar: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
-                .foregroundStyle(Brand.muted)
+                .font(.system(size: 18, weight: .medium))
+                .foregroundStyle(style.muted)
                 .accessibilityHidden(true)
-            Text("Поиск по разделам").font(.subheadline).foregroundStyle(Brand.muted)
-            Spacer(minLength: 6)
-            Text("Скоро").font(.caption.weight(.medium)).foregroundStyle(Brand.coral)
+
+            Text("Поиск по QRArest")
+                .font(.subheadline)
+                .foregroundStyle(style.muted)
+
+            Spacer(minLength: 4)
+
+            Button(action: onScan) {
+                Image(systemName: "qrcode.viewfinder")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(style.ink)
+                    .frame(width: 34, height: 34)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Сканировать QR-код")
+            .accessibilityIdentifier("scan.preview")
         }
-        .padding(13)
-        .background(Brand.paper, in: RoundedRectangle(cornerRadius: 16))
-        .accessibilityElement(children: .combine)
+        .padding(.horizontal, 14)
+        .frame(minHeight: 52)
+        .background(style.search, in: RoundedRectangle(cornerRadius: 18))
+        .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(style.line.opacity(0.7)) }
+        .accessibilityElement(children: .contain)
     }
 
-    private var banner: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text("QR и чеки")
-                    .font(.title.bold())
-                    .foregroundStyle(.white)
-                    .accessibilityAddTraits(.isHeader)
-                Text("Сканирование и история")
-                    .font(.subheadline)
-                    .foregroundStyle(Color(hex: "FFEBEA"))
+    private var promoCard: some View {
+        Button(action: onScan) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("QR и чеки")
+                        .font(.title2.bold())
+                        .foregroundStyle(.white)
+                        .accessibilityAddTraits(.isHeader)
+
+                    Text("Сканируйте транспорт\nи храните билеты в одном месте")
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.9))
+                        .multilineTextAlignment(.leading)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                promoArtwork
             }
+            .padding(.horizontal, 17)
+            .padding(.vertical, 17)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                LinearGradient(
+                    colors: [style.promoStart, style.promoEnd],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                in: RoundedRectangle(cornerRadius: 24)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 24)
+                    .strokeBorder(.white.opacity(0.16))
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("scan.promo")
+    }
+
+    private var promoArtwork: some View {
+        ZStack {
+            Circle()
+                .fill(.white.opacity(0.14))
+                .frame(width: 92, height: 92)
+                .offset(x: 14, y: -18)
+
+            RoundedRectangle(cornerRadius: 17)
+                .fill(.white.opacity(0.16))
+                .frame(width: 66, height: 80)
+                .rotationEffect(.degrees(7))
 
             Image(systemName: "qrcode.viewfinder")
-                .font(.system(size: 31, weight: .medium))
+                .font(.system(size: 36, weight: .semibold))
                 .foregroundStyle(.white)
-                .frame(width: 62, height: 62)
-                .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 19))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 19).strokeBorder(.white.opacity(0.36))
-                }
-                .accessibilityHidden(true)
+                .frame(width: 64, height: 64)
+                .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 18))
         }
-        .padding(.vertical, 19)
-        .padding(.horizontal, 17)
-        .background(
-            LinearGradient(
-                colors: [Color(hex: "91344B"), Color(hex: "CD5861")],
-                startPoint: .topLeading, endPoint: .bottomTrailing
-            ),
-            in: RoundedRectangle(cornerRadius: 24)
-        )
+        .frame(width: 92, height: 94)
+        .accessibilityHidden(true)
     }
 
-    private var plannedGrid: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Будущие разделы")
-                .font(.headline)
-                .foregroundStyle(Brand.ink)
+    private var services: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            sectionTitle("Сервисы", actionTitle: "Все") { onServices() }
+
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4),
+                spacing: 18
+            ) {
+                ForEach(serviceItems.indices, id: \.self) { index in
+                    let item = serviceItems[index]
+                    switch index {
+                    case 4:
+                        serviceTile(item.title, symbol: item.symbol, action: onServices, identifier: "services.open.manual")
+                    case 5:
+                        serviceTile(item.title, symbol: item.symbol, action: onHistory, identifier: "history.open.home")
+                    default:
+                        serviceTile(item.title, symbol: item.symbol)
+                    }
+                }
+            }
+        }
+    }
+
+    private var quickActions: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            Text("Быстрый доступ")
+                .font(.headline.weight(.bold))
+                .foregroundStyle(style.ink)
                 .accessibilityAddTraits(.isHeader)
 
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 8) {
-                ForEach(plannedSections.indices, id: \.self) { index in
-                    let (title, symbol) = plannedSections[index]
-                    HStack(spacing: 8) {
-                        Image(systemName: symbol)
-                            .font(.system(size: 18, weight: .medium))
-                            .foregroundStyle(Brand.coral)
-                            .frame(width: 21)
-                            .accessibilityHidden(true)
-                        Text(title)
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(Brand.ink)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 9)
-                    .frame(minHeight: 54)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 14))
-                    .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Brand.line) }
+            HStack(spacing: 10) {
+                quickCard(
+                    title: "Создать QR",
+                    subtitle: "Ручной ввод",
+                    symbol: "plus.viewfinder",
+                    action: onServices,
+                    identifier: "quick.create"
+                )
+                quickCard(
+                    title: "Мои билеты",
+                    subtitle: "История поездок",
+                    symbol: "ticket.fill",
+                    action: onHistory,
+                    identifier: "quick.tickets"
+                )
+            }
+        }
+    }
+
+    private var offers: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            Text("Предложения")
+                .font(.headline.weight(.bold))
+                .foregroundStyle(style.ink)
+                .accessibilityAddTraits(.isHeader)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    offerCard(
+                        title: "Оплачивайте\nпроезд быстрее",
+                        subtitle: "QR всегда под рукой",
+                        colors: [style.promoStart, style.promoEnd],
+                        symbol: "tram.fill"
+                    )
+                    offerCard(
+                        title: "Сохраняйте\nисторию поездок",
+                        subtitle: "Не потеряйте билет",
+                        colors: [Color(hex: "7B4FE0"), Color(hex: "B58CFF")],
+                        symbol: "clock.arrow.circlepath"
+                    )
+                    offerCard(
+                        title: "Проверяйте\nмаршрут",
+                        subtitle: "Удобно и понятно",
+                        colors: [Color(hex: "0F9D88"), Color(hex: "6AD7B8")],
+                        symbol: "map.fill"
+                    )
                 }
+                .padding(.vertical, 2)
             }
         }
     }
 
     private var navigationBar: some View {
-        HStack(spacing: 0) {
-            tabLabel("Главная", icon: "house", tint: Brand.coral)
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isSelected)
+        HStack(alignment: .bottom, spacing: 0) {
+            navTab("Главная", symbol: "house.fill", tint: style.accent, selected: true)
 
             Button(action: onScan) {
-                tabLabel("QR", icon: "qrcode.viewfinder", tint: Brand.coral, emphasized: true)
+                VStack(spacing: 3) {
+                    Image(systemName: "qrcode.viewfinder")
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 58, height: 58)
+                        .background(style.accent, in: Circle())
+                        .shadow(color: style.accent.opacity(0.28), radius: 9, y: 4)
+                    Text("QR")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(style.accent)
+                }
+                .frame(maxWidth: .infinity, minHeight: 64)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Сканировать QR-код")
             .accessibilityIdentifier("scan.open")
 
+            Button(action: onHistory) {
+                navTab("Билеты", symbol: "ticket.fill", tint: style.muted)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("history.nav")
+
             Button(action: onServices) {
-                tabLabel("Сервисы", icon: "square.grid.2x2", tint: Brand.ink)
+                navTab("Сервисы", symbol: "line.3.horizontal", tint: style.muted)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("services.open")
         }
-        .frame(maxWidth: 560)
+        .frame(maxWidth: 600)
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 5)
-        .background(.white)
-        .overlay(alignment: .top) { Divider().overlay(Brand.line) }
+        .padding(.horizontal, 10)
+        .padding(.top, 7)
+        .padding(.bottom, 5)
+        .background(.white.ignoresSafeArea(edges: .bottom))
+        .overlay(alignment: .top) { Divider().overlay(style.line) }
     }
 
-    private func tabLabel(_ title: String, icon: String, tint: Color, emphasized: Bool = false) -> some View {
-        VStack(spacing: 2) {
-            Image(systemName: icon)
-                .font(.system(size: 21, weight: .medium))
-                .padding(.horizontal, 11)
-                .padding(.vertical, 4)
-                .background(emphasized ? Brand.blush : .clear, in: RoundedRectangle(cornerRadius: 13))
-                .accessibilityHidden(true)
-            Text(title).font(.caption.weight(.semibold))
+    private func navTab(_ title: String, symbol: String, tint: Color, selected: Bool = false) -> some View {
+        VStack(spacing: 3) {
+            Image(systemName: symbol)
+                .font(.system(size: 20, weight: .semibold))
+                .frame(height: 28)
+            Text(title)
+                .font(.caption2.weight(.semibold))
         }
         .foregroundStyle(tint)
-        .frame(maxWidth: .infinity, minHeight: 56)
+        .frame(maxWidth: .infinity, minHeight: 57)
+        .background(selected ? style.softAccent.opacity(0.6) : .clear, in: RoundedRectangle(cornerRadius: 15))
         .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private func serviceTile(
+        _ title: String,
+        symbol: String,
+        action: (() -> Void)? = nil,
+        identifier: String? = nil
+    ) -> some View {
+        let content = VStack(spacing: 7) {
+            Image(systemName: symbol)
+                .font(.system(size: 21, weight: .medium))
+                .foregroundStyle(style.accent)
+                .frame(width: 45, height: 45)
+                .background(style.softAccent, in: RoundedRectangle(cornerRadius: 14))
+                .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(style.accent.opacity(0.08)) }
+                .accessibilityHidden(true)
+
+            Text(title)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(style.ink)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, minHeight: 30)
+        }
+        .frame(maxWidth: .infinity, minHeight: 84)
+        .contentShape(Rectangle())
+
+        if let action {
+            Button(action: action) { content }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier(identifier ?? "service.\(title)")
+        } else {
+            content
+        }
+    }
+
+    private func quickCard(
+        title: String,
+        subtitle: String,
+        symbol: String,
+        action: @escaping () -> Void,
+        identifier: String
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: symbol)
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(style.accent)
+                    .frame(width: 40, height: 40)
+                    .background(style.softAccent, in: RoundedRectangle(cornerRadius: 13))
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.subheadline.weight(.semibold))
+                    Text(subtitle).font(.caption).foregroundStyle(style.muted)
+                }
+                .foregroundStyle(style.ink)
+
+                Spacer(minLength: 0)
+            }
+            .padding(11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.white, in: RoundedRectangle(cornerRadius: 17))
+            .overlay { RoundedRectangle(cornerRadius: 17).strokeBorder(style.line) }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(identifier)
+    }
+
+    private func offerCard(title: String, subtitle: String, colors: [Color], symbol: String) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Image(systemName: symbol)
+                    .font(.system(size: 21, weight: .semibold))
+                    .foregroundStyle(.white)
+                Spacer()
+                Image(systemName: "arrow.up.right")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.white.opacity(0.8))
+            }
+
+            Spacer(minLength: 0)
+
+            Text(title)
+                .font(.headline.weight(.bold))
+                .foregroundStyle(.white)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Text(subtitle)
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.86))
+        }
+        .padding(14)
+        .frame(width: 204, height: 150, alignment: .topLeading)
+        .background(
+            LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing),
+            in: RoundedRectangle(cornerRadius: 21)
+        )
+    }
+
+    private func sectionTitle(_ title: String, actionTitle: String, action: @escaping () -> Void) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title)
+                .font(.headline.weight(.bold))
+                .foregroundStyle(style.ink)
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button(actionTitle, action: action)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(style.accent)
+                .buttonStyle(.plain)
+        }
     }
 }
