@@ -229,7 +229,12 @@ struct MarketHomeScreen: View {
                     let item = serviceItems[index]
                     switch index {
                     case 4:
-                        serviceTile(item.title, symbol: item.symbol, action: onServices, identifier: "services.open.manual")
+                        serviceTile(
+                            item.title,
+                            symbol: item.symbol,
+                            action: onServices,
+                            identifier: style.logoName == "AppBrandBlue" ? "services.open.manual" : "services.open.manual.classic"
+                        )
                     case 5:
                         serviceTile(item.title, symbol: item.symbol, action: onHistory, identifier: "history.open.home")
                     default:
