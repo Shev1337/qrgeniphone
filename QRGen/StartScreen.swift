@@ -338,7 +338,7 @@ struct MarketHomeScreen: View {
         .padding(.horizontal, 10)
         .padding(.top, 7)
         .padding(.bottom, 5)
-        .background(.white.ignoresSafeArea(edges: .bottom))
+        .background { Color.white.ignoresSafeArea(edges: .bottom) }
         .overlay(alignment: .top) { Divider().overlay(style.line) }
     }
 
