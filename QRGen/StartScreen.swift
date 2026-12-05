@@ -66,16 +66,18 @@ struct MarketHomeScreen: View {
     let onHistory: () -> Void
     let onSwitchAppearance: () -> Void
 
-    private let serviceItems: [(title: String, symbol: String)] = [
-        ("Магазины", "bag.fill"),
-        ("Мой банк", "creditcard.fill"),
-        ("Платежи", "receipt.fill"),
-        ("Переводы", "arrow.left.arrow.right"),
-        ("QR-генератор", "qrcode"),
-        ("История чеков", "clock.fill"),
-        ("Билеты", "ticket.fill"),
-        ("Помощь", "questionmark.circle.fill")
-    ]
+    private var serviceItems: [(title: String, symbol: String)] {
+        [
+            (style.logoName == "AppBrandBlue" ? "Витрина" : "Магазины", "bag.fill"),
+            ("Мой банк", "creditcard.fill"),
+            ("Платежи", "receipt.fill"),
+            ("Переводы", "arrow.left.arrow.right"),
+            ("QR-генератор", "qrcode"),
+            ("История чеков", "clock.fill"),
+            ("Билеты", "ticket.fill"),
+            ("Помощь", "questionmark.circle.fill")
+        ]
+    }
 
     var body: some View {
         ScrollView(showsIndicators: false) {
