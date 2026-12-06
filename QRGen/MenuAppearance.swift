@@ -11,7 +11,7 @@ struct MenuAppearance {
     let titleFont: Font
 
     static let classic = MenuAppearance(
-        canvas: Brand.paper,
+        canvas: Color.white,
         input: Color(hex: "FAF3F4"),
         accent: Brand.burgundy,
         softAccent: Brand.blush,
@@ -22,7 +22,7 @@ struct MenuAppearance {
     )
 
     static let blue = MenuAppearance(
-        canvas: BlueAppearance.canvas,
+        canvas: Color.white,
         input: Color(hex: "F2F6FD"),
         accent: BlueAppearance.accent,
         softAccent: Color(hex: "E2EBFD"),

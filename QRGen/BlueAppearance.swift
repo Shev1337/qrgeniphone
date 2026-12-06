@@ -3,7 +3,7 @@ import SwiftUI
 enum BlueAppearance {
     static let accent = Color(hex: "1643BA")
     static let navy = Color(hex: "122863")
-    static let canvas = Color(hex: "EEF3FC")
+    static let canvas = Color.white
     static let ink = Color(hex: "15244D")
     static let muted = Color(hex: "4A5A78")
     static let line = Color(hex: "D7E1F5")

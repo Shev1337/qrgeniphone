@@ -14,7 +14,7 @@ struct MarketHomeStyle {
     let logoName: String
 
     static let classic = MarketHomeStyle(
-        canvas: Color(hex: "FFF9F8"),
+        canvas: Color.white,
         search: Color(hex: "F7EEF0"),
         accent: Brand.coral,
         accentDark: Brand.burgundy,
@@ -28,7 +28,7 @@ struct MarketHomeStyle {
     )
 
     static let blue = MarketHomeStyle(
-        canvas: Color(hex: "F5F8FF"),
+        canvas: Color.white,
         search: Color(hex: "EAF0FC"),
         accent: BlueAppearance.accent,
         accentDark: BlueAppearance.navy,
