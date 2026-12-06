@@ -36,15 +36,18 @@ final class ScanFlowTests: XCTestCase {
         if !create.isHittable { app.scrollViews.firstMatch.swipeUp() }
         create.tap()
 
-        let confirm = app.buttons["receipt.review.confirm"]
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        let next = app.buttons["receipt.review.next"]
+        XCTAssertTrue(next.waitForExistence(timeout: 5))
         XCTAssertFalse(app.images["ticket.qr"].exists)
         app.buttons["receipt.review.cancel"].tap()
-        let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: confirm)
+        let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: next)
         XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 5), .completed)
         XCTAssertFalse(app.images["ticket.qr"].exists)
 
         create.tap()
+        XCTAssertTrue(next.waitForExistence(timeout: 5))
+        next.tap()
+        let confirm = app.buttons["receipt.review.confirm"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         confirm.tap()
         XCTAssertTrue(app.images["ticket.qr"].waitForExistence(timeout: 5))
@@ -127,8 +130,13 @@ final class ScanFlowTests: XCTestCase {
         let payload = app.staticTexts["receipt.review.payload"]
         XCTAssertTrue(payload.waitForExistence(timeout: 5))
         XCTAssertEqual(payload.label, expected)
-        XCTAssertTrue(app.images["receipt.review.preview"].exists)
         XCTAssertEqual(app.textFields["receipt.review.number"].value as? String, number)
+
+        let next = app.buttons["receipt.review.next"]
+        XCTAssertTrue(next.waitForExistence(timeout: 5))
+        XCTAssertTrue(next.isEnabled)
+        next.tap()
+        XCTAssertTrue(app.images["receipt.review.preview"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["receipt.review.confirm"].isEnabled)
     }
 }
