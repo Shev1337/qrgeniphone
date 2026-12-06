@@ -47,6 +47,7 @@ struct StartScreen: View {
     let onServices: () -> Void
     let onHistory: () -> Void
     let onSwitchAppearance: () -> Void
+    let onMockService: (MockService) -> Void
 
     var body: some View {
         MarketHomeScreen(
@@ -54,7 +55,8 @@ struct StartScreen: View {
             onScan: onScan,
             onServices: onServices,
             onHistory: onHistory,
-            onSwitchAppearance: onSwitchAppearance
+            onSwitchAppearance: onSwitchAppearance,
+            onMockService: onMockService
         )
     }
 }
@@ -65,6 +67,7 @@ struct MarketHomeScreen: View {
     let onServices: () -> Void
     let onHistory: () -> Void
     let onSwitchAppearance: () -> Void
+    let onMockService: (MockService) -> Void
 
     private var serviceItems: [(title: String, symbol: String)] {
         [
@@ -231,6 +234,14 @@ struct MarketHomeScreen: View {
                 ForEach(serviceItems.indices, id: \.self) { index in
                     let item = serviceItems[index]
                     switch index {
+                    case 0:
+                        serviceTile(item.title, symbol: item.symbol, action: { onMockService(.store) }, identifier: "services.open.store")
+                    case 1:
+                        serviceTile(item.title, symbol: item.symbol, action: { onMockService(.bank) }, identifier: "services.open.bank")
+                    case 2:
+                        serviceTile(item.title, symbol: item.symbol, action: { onMockService(.payments) }, identifier: "services.open.payments")
+                    case 3:
+                        serviceTile(item.title, symbol: item.symbol, action: { onMockService(.transfers) }, identifier: "services.open.transfers")
                     case 4:
                         serviceTile(
                             item.title,
@@ -240,6 +251,10 @@ struct MarketHomeScreen: View {
                         )
                     case 5:
                         serviceTile(item.title, symbol: item.symbol, action: onHistory, identifier: "history.open.home")
+                    case 6:
+                        serviceTile(item.title, symbol: item.symbol, action: onHistory, identifier: "history.open.tickets")
+                    case 7:
+                        serviceTile(item.title, symbol: item.symbol, action: { onMockService(.help) }, identifier: "services.open.help")
                     default:
                         serviceTile(item.title, symbol: item.symbol)
                     }

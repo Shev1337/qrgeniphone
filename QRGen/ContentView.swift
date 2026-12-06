@@ -44,6 +44,7 @@ struct ContentView: View {
     @State private var caption = "04"
     @State private var sourceLink: String?
     @State private var showServices = false
+    @State private var mockService: MockService?
     @State private var showCard = false
     @State private var showScanner = false
     @State private var changingIcon = false
@@ -115,14 +116,16 @@ struct ContentView: View {
                             onScan: beginScan,
                             onServices: { showServices = true },
                             onHistory: { showHistory = true },
-                            onSwitchAppearance: toggleAppearance
+                            onSwitchAppearance: toggleAppearance,
+                            onMockService: { mockService = $0 }
                         )
                     } else {
                         BlueStartScreen(
                             onScan: beginScan,
                             onServices: { showServices = true },
                             onHistory: { showHistory = true },
-                            onSwitchAppearance: toggleAppearance
+                            onSwitchAppearance: toggleAppearance,
+                            onMockService: { mockService = $0 }
                         )
                     }
                 }
@@ -208,6 +211,15 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showHistory) {
             historySheet
+        }
+        .sheet(item: $mockService) { service in
+            MockServiceView(
+                service: service,
+                appearance: menuAppearance,
+                onClose: { mockService = nil }
+            )
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
         }
         .onChange(of: showCard) { isOpen in
             if isOpen {

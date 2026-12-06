@@ -35,6 +35,7 @@ struct BlueStartScreen: View {
     let onServices: () -> Void
     let onHistory: () -> Void
     let onSwitchAppearance: () -> Void
+    let onMockService: (MockService) -> Void
 
     var body: some View {
         MarketHomeScreen(
@@ -42,7 +43,8 @@ struct BlueStartScreen: View {
             onScan: onScan,
             onServices: onServices,
             onHistory: onHistory,
-            onSwitchAppearance: onSwitchAppearance
+            onSwitchAppearance: onSwitchAppearance,
+            onMockService: onMockService
         )
     }
 }
