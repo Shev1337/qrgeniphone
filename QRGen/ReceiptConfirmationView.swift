@@ -17,16 +17,23 @@ struct ReceiptDraft: Identifiable {
     }
 }
 
+private enum ReceiptConfirmationStep {
+    case details
+    case final
+}
+
 struct ReceiptConfirmationView: View {
-    static let compactDetent = PresentationDetent.fraction(0.78)
+    static let compactDetent = PresentationDetent.fraction(0.74)
 
     let draft: ReceiptDraft
     let onCancel: () -> Void
     let onRescan: (() -> Void)?
     let onConfirm: (SavedItem, UIImage) -> Void
 
+    @AppStorage("usesClassicAppearance") private var usesClassicAppearance = false
     @State private var number: String
     @State private var title: String
+    @State private var step: ReceiptConfirmationStep = .details
     @State private var didConfirm = false
 
     init(
@@ -43,71 +50,160 @@ struct ReceiptConfirmationView: View {
         _title = State(initialValue: draft.ticket.title)
     }
 
-    private var normalizedNumber: String? { normalizeBusNumber(number) }
+    private var appearance: MenuAppearance {
+        usesClassicAppearance ? .classic : .blue
+    }
+
+    private var normalizedNumber: String? {
+        normalizeBusNumber(number)
+    }
+
+    private var canContinue: Bool {
+        draft.image != nil && (!draft.ticket.fromScan || normalizedNumber != nil)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Text("Подтверждение чека")
-                    .font(.system(.title2, design: .serif, weight: .semibold))
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
-                Button(action: onCancel) {
-                    Image(systemName: "xmark")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(width: 44, height: 44)
-                        .background(.white, in: Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Отменить создание чека")
-                .accessibilityIdentifier("receipt.review.cancel")
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 13)
-            .padding(.bottom, 6)
+            header
+            stepIndicator
 
             ScrollView {
-                VStack(spacing: 12) {
-                    details
-                    qrDetails
+                Group {
+                    if step == .details {
+                        detailsStep
+                    } else {
+                        finalStep
+                    }
                 }
                 .frame(maxWidth: 500)
                 .padding(.horizontal, 20)
-                .padding(.vertical, 8)
+                .padding(.vertical, 10)
                 .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { actions }
-        .foregroundStyle(Brand.ink)
-        .background { Brand.paper.ignoresSafeArea() }
-        .tint(Brand.burgundy)
+        .foregroundStyle(appearance.ink)
+        .background { appearance.canvas.ignoresSafeArea() }
+        .tint(appearance.accent)
     }
 
-    private var details: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            LabeledContent("Сумма в чеке") {
-                Text("\(receiptAmountTenge) ₸")
-                    .font(.headline.monospacedDigit())
-                    .foregroundStyle(Brand.ink)
+    private var header: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(step == .details ? "Проверьте данные" : "Подтвердите чек")
+                    .font(.system(.title2, design: usesClassicAppearance ? .serif : .default, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
+
+                Text(step == .details ? "Шаг 1 из 2" : "Шаг 2 из 2")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(appearance.muted)
             }
-            Divider().overlay(Brand.line)
+
+            Spacer(minLength: 0)
+
+            Button(action: onCancel) {
+                Image(systemName: "xmark")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(width: 40, height: 40)
+                    .background(appearance.softAccent, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Отменить создание чека")
+            .accessibilityIdentifier("receipt.review.cancel")
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 13)
+        .padding(.bottom, 7)
+    }
+
+    private var stepIndicator: some View {
+        HStack(spacing: 6) {
+            Capsule()
+                .fill(appearance.accent)
+                .frame(maxWidth: .infinity)
+            Capsule()
+                .fill(step == .final ? appearance.accent : appearance.separator)
+                .frame(maxWidth: .infinity)
+        }
+        .frame(height: 5)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 3)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(step == .details ? "Шаг 1 из 2" : "Шаг 2 из 2")
+    }
+
+    private var detailsStep: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Сверьте QR и номер транспорта")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(appearance.muted)
+
+            payloadCard
+            inputCard
+        }
+    }
+
+    private var payloadCard: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "qrcode")
+                .font(.system(size: 24, weight: .semibold))
+                .foregroundStyle(appearance.accent)
+                .frame(width: 46, height: 46)
+                .background(appearance.softAccent, in: RoundedRectangle(cornerRadius: 14))
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Данные QR-кода")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(appearance.muted)
+                Text(draft.ticket.payload)
+                    .font(.footnote)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+                    .accessibilityIdentifier("receipt.review.payload")
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(13)
+        .background(.white, in: RoundedRectangle(cornerRadius: 18))
+        .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(appearance.separator) }
+    }
+
+    private var inputCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Сумма в чеке")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(appearance.muted)
+                Spacer()
+                Text("\(receiptAmountTenge) ₸")
+                    .font(.headline.monospacedDigit().weight(.semibold))
+            }
+
+            Divider().overlay(appearance.separator)
+
             Text("Номер автобуса")
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(Brand.muted)
+                .foregroundStyle(appearance.muted)
+
             TextField("837AY04", text: $number)
                 .textInputAutocapitalization(.characters)
                 .autocorrectionDisabled()
                 .font(.headline.monospacedDigit())
-                .padding(11)
-                .background(Brand.paper, in: RoundedRectangle(cornerRadius: 11))
+                .padding(.horizontal, 12)
+                .frame(minHeight: 46)
+                .background(appearance.input, in: RoundedRectangle(cornerRadius: 13))
                 .accessibilityLabel("Номер автобуса")
                 .accessibilityIdentifier("receipt.review.number")
+
             if draft.ticket.fromScan && normalizedNumber == nil {
                 Text("Введите номер в формате 837AY04.")
                     .font(.footnote)
                     .foregroundStyle(Brand.error)
             }
+
             if !draft.candidates.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -119,9 +215,9 @@ struct ReceiptConfirmationView: View {
                                 Text(candidate)
                                     .font(.footnote.weight(.semibold))
                                     .padding(.horizontal, 12)
-                                    .frame(minHeight: 44)
-                                    .foregroundStyle(selected ? Color.white : Brand.burgundy)
-                                    .background(selected ? Brand.burgundy : Brand.blush, in: Capsule())
+                                    .frame(minHeight: 40)
+                                    .foregroundStyle(selected ? Color.white : appearance.accent)
+                                    .background(selected ? appearance.accent : appearance.softAccent, in: Capsule())
                             }
                             .buttonStyle(.plain)
                             .accessibilityAddTraits(selected ? .isSelected : [])
@@ -129,71 +225,158 @@ struct ReceiptConfirmationView: View {
                     }
                 }
             }
-            TextField("Текст на чеке (необязательно)", text: $title)
-                .padding(11)
-                .background(Brand.paper, in: RoundedRectangle(cornerRadius: 11))
+
+            Text("Текст на чеке")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(appearance.muted)
+
+            TextField("Необязательно", text: $title)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 46)
+                .background(appearance.input, in: RoundedRectangle(cornerRadius: 13))
         }
         .padding(14)
-        .background(.white, in: RoundedRectangle(cornerRadius: 17))
+        .background(.white, in: RoundedRectangle(cornerRadius: 18))
+        .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(appearance.separator) }
     }
 
-    private var qrDetails: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Данные QR-кода")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Brand.muted)
-            Text(draft.ticket.payload)
-                .font(.footnote)
-                .textSelection(.enabled)
-                .accessibilityIdentifier("receipt.review.payload")
+    private var finalStep: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("QR-код готов")
+                    .font(.headline.weight(.bold))
+                Text("Проверьте итоговые данные перед сохранением")
+                    .font(.subheadline)
+                    .foregroundStyle(appearance.muted)
+            }
+
             if let image = draft.image {
-                Image(uiImage: image)
-                    .interpolation(.none)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 104, height: 104)
-                    .padding(6)
-                    .frame(maxWidth: .infinity)
-                    .accessibilityLabel("QR-код на чеке")
-                    .accessibilityIdentifier("receipt.review.preview")
+                VStack(spacing: 10) {
+                    Image(uiImage: image)
+                        .interpolation(.none)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 174, height: 174)
+                        .padding(12)
+                        .background(.white, in: RoundedRectangle(cornerRadius: 22))
+                        .accessibilityLabel("QR-код на чеке")
+                        .accessibilityIdentifier("receipt.review.preview")
+
+                    Text("Покажите этот код контролёру")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(appearance.muted)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 13)
+                .background(appearance.softAccent.opacity(0.65), in: RoundedRectangle(cornerRadius: 20))
             } else {
                 Text("Эти данные не помещаются в QR-код чека.")
                     .font(.footnote)
                     .foregroundStyle(Brand.error)
             }
+
+            HStack(spacing: 10) {
+                summaryCell(title: "Автобус", value: normalizedNumber ?? number.uppercased())
+                summaryCell(title: "Сумма", value: "\(receiptAmountTenge) ₸")
+            }
+
+            if !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                HStack(spacing: 8) {
+                    Image(systemName: "text.quote")
+                        .foregroundStyle(appearance.accent)
+                    Text(title)
+                        .font(.subheadline.weight(.medium))
+                        .lineLimit(2)
+                    Spacer(minLength: 0)
+                }
+                .padding(12)
+                .background(.white, in: RoundedRectangle(cornerRadius: 16))
+                .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(appearance.separator) }
+            }
+        }
+    }
+
+    private func summaryCell(title: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(appearance.muted)
+            Text(value)
+                .font(.subheadline.monospacedDigit().weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .background(.white, in: RoundedRectangle(cornerRadius: 17))
+        .padding(12)
+        .background(.white, in: RoundedRectangle(cornerRadius: 16))
+        .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(appearance.separator) }
     }
 
     private var actions: some View {
-        VStack(spacing: 2) {
-            if let onRescan {
-                Button("Пересканировать", action: onRescan)
-                    .font(.subheadline.weight(.semibold))
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("receipt.review.rescan")
+        VStack(spacing: 8) {
+            if step == .details {
+                Button(action: goNext) {
+                    actionLabel("Далее", enabled: canContinue)
+                }
+                .buttonStyle(.plain)
+                .disabled(!canContinue)
+                .accessibilityIdentifier("receipt.review.next")
+            } else {
+                HStack(spacing: 8) {
+                    Button(action: goBack) {
+                        Text("Назад")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(appearance.accent)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .background(appearance.softAccent, in: RoundedRectangle(cornerRadius: 14))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("receipt.review.back")
+
+                    Button(action: confirm) {
+                        actionLabel(draft.opensReceipt ? "Создать чек" : "Сохранить", enabled: canContinue && !didConfirm)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!canContinue || didConfirm)
+                    .accessibilityIdentifier("receipt.review.confirm")
+                }
+
+                if let onRescan {
+                    Button("Пересканировать", action: onRescan)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(appearance.accent)
+                        .frame(minHeight: 34)
+                        .accessibilityIdentifier("receipt.review.rescan")
+                }
             }
-            let allowed = !didConfirm && draft.image != nil && (!draft.ticket.fromScan || normalizedNumber != nil)
-            Button(action: confirm) {
-                Text(draft.opensReceipt ? "Создать чек" : "Сохранить в историю")
-                    .font(.headline)
-                    .foregroundStyle(allowed ? Color.white : Brand.muted)
-                    .padding(12)
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .background(allowed ? Brand.burgundy : Brand.blush, in: RoundedRectangle(cornerRadius: 13))
-            }
-            .buttonStyle(.plain)
-            .disabled(!allowed)
-            .accessibilityIdentifier("receipt.review.confirm")
         }
         .frame(maxWidth: 500)
         .padding(.horizontal, 20)
-        .padding(.vertical, 8)
+        .padding(.vertical, 9)
         .frame(maxWidth: .infinity)
-        .background(Brand.paper)
-        .overlay(alignment: .top) { Divider().overlay(Brand.line) }
+        .background(appearance.canvas)
+        .overlay(alignment: .top) { Divider().overlay(appearance.separator) }
+    }
+
+    private func actionLabel(_ text: String, enabled: Bool) -> some View {
+        Text(text)
+            .font(.headline)
+            .foregroundStyle(enabled ? Color.white : appearance.muted)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(enabled ? appearance.accent : appearance.softAccent, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func goNext() {
+        guard canContinue else { return }
+        withAnimation(.easeInOut(duration: 0.2)) {
+            step = .final
+        }
+    }
+
+    private func goBack() {
+        withAnimation(.easeInOut(duration: 0.2)) {
+            step = .details
+        }
     }
 
     private func confirm() {

@@ -86,6 +86,7 @@ struct MarketHomeScreen: View {
                 searchBar
                 promoCard
                 services
+                marketplaceLots
                 quickActions
                 offers
             }
@@ -273,6 +274,43 @@ struct MarketHomeScreen: View {
         }
     }
 
+    private var marketplaceLots: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Популярное")
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(style.ink)
+                    .accessibilityAddTraits(.isHeader)
+
+                Spacer(minLength: 8)
+
+                Text("Маркет")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(style.accent)
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    marketplaceCard(
+                        imageName: "MarketEarbuds",
+                        badge: "3% бонусов",
+                        title: "Беспроводные наушники",
+                        price: "18 990 ₸",
+                        oldPrice: "24 990 ₸"
+                    )
+                    marketplaceCard(
+                        imageName: "MarketMug",
+                        badge: "−20%",
+                        title: "Термокружка для поездок",
+                        price: "7 490 ₸",
+                        oldPrice: "9 360 ₸"
+                    )
+                }
+                .padding(.vertical, 2)
+            }
+        }
+    }
+
     private var offers: some View {
         VStack(alignment: .leading, spacing: 11) {
             Text("Предложения")
@@ -429,6 +467,57 @@ struct MarketHomeScreen: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(identifier)
+    }
+
+    private func marketplaceCard(
+        imageName: String,
+        badge: String,
+        title: String,
+        price: String,
+        oldPrice: String
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ZStack(alignment: .topLeading) {
+                Image(imageName)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 174, height: 116)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+
+                Text(badge)
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 5)
+                    .background(style.accent, in: Capsule())
+                    .padding(8)
+            }
+
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(style.ink)
+                .lineLimit(2)
+                .frame(height: 38, alignment: .topLeading)
+
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Text(price)
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(style.ink)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(style.accent)
+            }
+
+            Text(oldPrice)
+                .font(.caption)
+                .strikethrough()
+                .foregroundStyle(style.muted)
+        }
+        .padding(10)
+        .frame(width: 194, alignment: .leading)
+        .background(.white, in: RoundedRectangle(cornerRadius: 20))
+        .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(style.line) }
     }
 
     private func offerCard(title: String, subtitle: String, colors: [Color], symbol: String) -> some View {
