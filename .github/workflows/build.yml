@@ -1,10 +1,17 @@
 name: Build IPA
 on:
   workflow_dispatch:
+    inputs:
+      run_checks:
+        description: 'Run QR scan tests and validation checks'
+        required: false
+        default: false
+        type: boolean
   push:
     branches: [main]
 jobs:
   test-scan:
+    if: github.event_name == 'push' || inputs.run_checks
     runs-on: macos-15-intel
     timeout-minutes: 12
     steps:
@@ -24,10 +31,12 @@ jobs:
       - run: brew install xcodegen
       - run: xcodegen generate
       - name: Check ticket history
+        if: github.event_name == 'push' || inputs.run_checks
         run: |
           swiftc QRGen/TicketData.swift Tests/TicketHistoryChecks.swift -o "$RUNNER_TEMP/ticket-history-checks"
           "$RUNNER_TEMP/ticket-history-checks"
       - name: Check still frame recognition
+        if: github.event_name == 'push' || inputs.run_checks
         run: |
           swiftc QRGen/TicketData.swift QRGen/ScanPhotoRecovery.swift Tests/ScanPhotoChecks.swift -o "$RUNNER_TEMP/scan-photo-checks"
           "$RUNNER_TEMP/scan-photo-checks"
