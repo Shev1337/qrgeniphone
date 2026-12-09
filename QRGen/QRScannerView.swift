@@ -360,7 +360,7 @@ private final class SilentQRScannerViewController: UIViewController,
         self.camera = camera
         session.beginConfiguration()
         defer { session.commitConfiguration() }
-        session.sessionPreset = .photo
+        session.sessionPreset = session.canSetSessionPreset(.high) ? .high : .photo
 
         guard session.canAddInput(input) else {
             fail("Не удалось запустить камеру на этом устройстве.")
@@ -369,14 +369,22 @@ private final class SilentQRScannerViewController: UIViewController,
         session.addInput(input)
 
         videoOutput.alwaysDiscardsLateVideoFrames = true
-        videoOutput.videoSettings = [
-            kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA)
-        ]
         guard session.canAddOutput(videoOutput) else {
             fail("Не удалось запустить видеопоток камеры.")
             return
         }
         session.addOutput(videoOutput)
+        let preferredPixelFormats: [OSType] = [
+            kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+            kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+            kCVPixelFormatType_32BGRA
+        ]
+        let pixelFormat = preferredPixelFormats.first {
+            videoOutput.availableVideoPixelFormatTypes.contains($0)
+        } ?? kCVPixelFormatType_32BGRA
+        videoOutput.videoSettings = [
+            kCVPixelBufferPixelFormatTypeKey as String: Int(pixelFormat)
+        ]
         videoOutput.setSampleBufferDelegate(self, queue: visionQueue)
 
         guard session.canAddOutput(photoOutput) else {
