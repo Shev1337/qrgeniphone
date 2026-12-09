@@ -269,6 +269,20 @@ private final class SilentQRScannerViewController: UIViewController,
         qos: .userInitiated
     )
     private let ciContext = CIContext()
+    private let visionHandler = VNSequenceRequestHandler()
+    private let barcodeRequest: VNDetectBarcodesRequest = {
+        let request = VNDetectBarcodesRequest()
+        request.symbologies = [.qr]
+        return request
+    }()
+    private let textRequest: VNRecognizeTextRequest = {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .fast
+        request.recognitionLanguages = ["en-US"]
+        request.usesLanguageCorrection = false
+        request.minimumTextHeight = 0.015
+        return request
+    }()
     private var camera: AVCaptureDevice?
     private var previewLayer: AVCaptureVideoPreviewLayer?
     private var didFinish = false
@@ -283,6 +297,7 @@ private final class SilentQRScannerViewController: UIViewController,
     private var recoveryAttempts = 0
     private var photoInFlight = false
     private var pendingPhotoPayload: String?
+    private var activeTextRegion: CGRect?
     private var latestFrame: CGImage?
     private var latestFrameTime: TimeInterval = 0
     private var consensus = ScanNumberConsensus()
@@ -402,6 +417,34 @@ private final class SilentQRScannerViewController: UIViewController,
         guard now - lastVisionTime >= 0.11 else { return }
         lastVisionTime = now
 
+        let requests: [VNRequest]
+        if let activeTextRegion {
+            textRequest.regionOfInterest = activeTextRegion
+            requests = [barcodeRequest, textRequest]
+        } else {
+            requests = [barcodeRequest]
+        }
+        do {
+            try visionHandler.perform(requests, on: pixelBuffer, orientation: .right)
+        } catch {
+            return
+        }
+
+        var codes: [(payload: String, bounds: CGRect)] = []
+        for observation in barcodeRequest.results ?? [] {
+            guard let payload = observation.payloadStringValue,
+                  !payload.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                continue
+            }
+            codes.append((payload, scannerRect(observation.boundingBox)))
+        }
+
+        let ordered = codes.sorted { $0.bounds.area > $1.bounds.area }
+        guard let largest = ordered.first else {
+            activeTextRegion = nil
+            return
+        }
+
         if !supportsSilentPhoto,
            now - latestFrameTime >= 0.35 {
             let image = CIImage(cvPixelBuffer: pixelBuffer)
@@ -409,42 +452,20 @@ private final class SilentQRScannerViewController: UIViewController,
             latestFrameTime = now
         }
 
-        let barcodes = VNDetectBarcodesRequest()
-        barcodes.symbologies = [.qr]
-        let text = VNRecognizeTextRequest()
-        text.recognitionLevel = .fast
-        text.recognitionLanguages = ["en-US"]
-        text.usesLanguageCorrection = false
-        text.minimumTextHeight = 0.015
-
-        let handler = VNImageRequestHandler(
-            cvPixelBuffer: pixelBuffer,
-            orientation: .right,
-            options: [:]
-        )
-        do {
-            try handler.perform([barcodes, text])
-        } catch {
-            return
+        let shouldReadText = ordered.contains { code in
+            findBusNumber(in: code.payload.removingPercentEncoding ?? code.payload) == nil
         }
+        activeTextRegion = shouldReadText ? textRegion(below: ordered) : nil
 
-        var codes: [(payload: String, bounds: CGRect)] = []
-        for observation in barcodes.results ?? [] {
-            guard let payload = observation.payloadStringValue,
-                  !payload.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                continue
-            }
-            codes.append((payload, scannerRect(observation.boundingBox)))
-        }
         var labels: [(number: String, bounds: CGRect)] = []
-        for observation in text.results ?? [] {
-            guard let transcript = observation.topCandidates(1).first?.string,
-                  let number = findBusNumber(in: transcript) else { continue }
-            labels.append((number, scannerRect(observation.boundingBox)))
+        if requests.count > 1 {
+            for observation in textRequest.results ?? [] {
+                guard let transcript = observation.topCandidates(1).first?.string,
+                      let number = findBusNumber(in: transcript) else { continue }
+                labels.append((number, scannerRect(observation.boundingBox)))
+            }
         }
 
-        let ordered = codes.sorted { $0.bounds.area > $1.bounds.area }
-        guard let largest = ordered.first else { return }
         let paired = ordered.lazy.map { code in
             (code, numbersBelow(code.bounds, labels: labels))
         }.first { !$0.1.isEmpty }
@@ -484,6 +505,30 @@ private final class SilentQRScannerViewController: UIViewController,
            now >= nextPhotoTime, now - targetSince >= 0.45 {
             captureSilentPhoto(payload: code.payload, now: now)
         }
+    }
+
+    private func textRegion(below codes: [(payload: String, bounds: CGRect)]) -> CGRect? {
+        let imageBounds = CGRect(x: 0, y: 0, width: 1, height: 1)
+        let regions = codes.map { code in
+            let qr = code.bounds
+            let visionQR = CGRect(
+                x: qr.minX,
+                y: 1 - qr.maxY,
+                width: qr.width,
+                height: qr.height
+            )
+            // Vision coordinates grow upward, so a label below the QR has a lower minY.
+            return CGRect(
+                x: visionQR.minX - visionQR.width * 0.70,
+                y: visionQR.minY - visionQR.height * 2.25,
+                width: visionQR.width * 2.40,
+                height: visionQR.height * 2.25
+            )
+            .intersection(imageBounds)
+        }
+        let validRegions = regions.filter { !$0.isNull && $0.width > 0 && $0.height > 0 }
+        guard let first = validRegions.first else { return nil }
+        return validRegions.dropFirst().reduce(first) { $0.union($1) }
     }
 
     private func captureSilentPhoto(payload: String, now: TimeInterval) {
