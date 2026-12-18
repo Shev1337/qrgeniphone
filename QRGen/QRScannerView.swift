@@ -17,7 +17,7 @@ struct ScannerSheet: View {
 
     var body: some View {
         ZStack {
-            SilentQRScannerView(
+            QRScannerView(
                 onDetected: { detected = $0 },
                 onScan: finish,
                 onError: { message in
