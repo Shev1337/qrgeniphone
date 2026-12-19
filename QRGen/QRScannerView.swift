@@ -1,6 +1,4 @@
 import AVFoundation
-import CoreImage
-import ImageIO
 import SwiftUI
 import Vision
 import VisionKit
@@ -273,14 +271,8 @@ struct QRScannerView: UIViewControllerRepresentable {
         private var consensus = ScanNumberConsensus()
         private var previousReading: ScanReading?
         private var nextZoomTime: TimeInterval = 0
-        private var nextPhotoTime: TimeInterval = 0
-        private var targetSince: TimeInterval = 0
         private var targetLastSeen: TimeInterval = 0
         private var targetPayload: String?
-        private var recoveredNumber: String?
-        private var recoveredAt: TimeInterval = 0
-        private var recoveryAttempts = 0
-        private var recoveryTask: Task<Void, Never>?
 
         init(view: QRScannerView) { self.view = view }
 
@@ -303,13 +295,11 @@ struct QRScannerView: UIViewControllerRepresentable {
         func fail() {
             guard !didFinish else { return }
             didFinish = true
-            recoveryTask?.cancel()
             view.onError("Не удалось запустить сканер. Проверьте доступ к камере в настройках.")
         }
 
         func stop(_ scanner: DataScannerViewController) {
             didFinish = true
-            recoveryTask?.cancel()
             scanner.stopScanning()
         }
 
@@ -322,6 +312,8 @@ struct QRScannerView: UIViewControllerRepresentable {
         private func analyze(_ items: [RecognizedItem], scanner: DataScannerViewController) {
             guard !didFinish else { return }
             var codes: [(payload: String, bounds: CGRect)] = []
+            var fragments: [(text: String, bounds: CGRect)] = []
+            var alternatives: [(number: String, bounds: CGRect)] = []
             var labels: [(number: String, bounds: CGRect)] = []
             for item in items {
                 switch item {
@@ -334,6 +326,20 @@ struct QRScannerView: UIViewControllerRepresentable {
                 case .text(let text):
                     if let number = findBusNumber(in: text.transcript) {
                         labels.append((number, boundingRect(text.bounds)))
+                    } else {
+                        let box = boundingRect(text.bounds)
+                        let part = text.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if (1...7).contains(part.count), box.height > 0 {
+                            fragments.append((part, box))
+                        }
+                        if (6...12).contains(part.count) {
+                            let guesses = Set(text.observation.topCandidates(3).compactMap {
+                                normalizeBusNumber($0.string)
+                            })
+                            if guesses.count == 1, let guess = guesses.first {
+                                alternatives.append((guess, box))
+                            }
+                        }
                     }
                 @unknown default:
                     break
@@ -348,59 +354,54 @@ struct QRScannerView: UIViewControllerRepresentable {
             let code = paired?.0 ?? largest
             let candidates = paired?.1 ?? []
             let qrNumber = findBusNumber(in: code.payload.removingPercentEncoding ?? code.payload)
-            let detected = ScanReading(payload: code.payload, number: nil, candidates: candidates)
-            if previousReading?.payload != detected.payload || previousReading?.candidates != candidates {
-                previousReading = detected
-                view.onDetected(detected)
-            }
-
             let now = ProcessInfo.processInfo.systemUptime
-            if targetPayload != code.payload || now - targetLastSeen > 3 {
+            if targetPayload != code.payload || now - targetLastSeen > 1.5 {
                 targetPayload = code.payload
-                targetSince = now
-                recoveryAttempts = 0
-                recoveredNumber = nil
+                consensus = ScanNumberConsensus()
             }
             targetLastSeen = now
 
-            if let number = candidates.first ?? qrNumber {
-                if candidates.isEmpty || consensus.isStable(payload: code.payload, number: number, now: now)
-                    || (number == recoveredNumber && now - recoveredAt < 6) {
-                    finish(scanner, payload: code.payload, number: number, candidates: candidates)
+            // VisionKit sometimes returns a printed number as adjacent text boxes.
+            var choices = candidates
+            if choices.isEmpty, qrNumber == nil, ordered.count == 1 {
+                let nearby = fragments.filter {
+                    abs($0.bounds.midX - code.bounds.midX) < code.bounds.width &&
+                    $0.bounds.midY > code.bounds.maxY &&
+                    $0.bounds.midY < code.bounds.maxY + 1.5 * code.bounds.height
+                }.sorted { $0.bounds.minX < $1.bounds.minX }
+                for i in nearby.indices {
+                    var box = nearby[i].bounds
+                    var line = nearby[i].text
+                    for part in nearby.dropFirst(i + 1).prefix(2) {
+                        let h = min(box.height, part.bounds.height)
+                        let gap = part.bounds.minX - box.maxX
+                        guard abs(box.midY - part.bounds.midY) < h * 0.45,
+                              gap >= -h * 0.2, gap < h * 1.2 else { break }
+                        box = box.union(part.bounds)
+                        line += part.text
+                        if let number = normalizeBusNumber(line) {
+                            alternatives.append((number, box))
+                        }
+                    }
                 }
-                return
+                let recovered = numbersBelow(code.bounds, labels: alternatives)
+                if recovered.count == 1 { choices = recovered }
             }
-
+            let detected = ScanReading(payload: code.payload, number: nil, candidates: choices)
+            if previousReading?.payload != detected.payload || previousReading?.candidates != choices {
+                previousReading = detected
+                view.onDetected(detected)
+            }
+            if let number = candidates.first ?? qrNumber ?? choices.first {
+                if (candidates.isEmpty && qrNumber != nil) ||
+                    consensus.isStable(payload: code.payload, number: number, now: now) {
+                    finish(scanner, payload: code.payload, number: number, candidates: choices)
+                    return
+                }
+                if !candidates.isEmpty { return }
+            }
             if now >= nextZoomTime, zoomForSmallQR(code.bounds, scanner: scanner) {
                 nextZoomTime = now + 0.8
-                nextPhotoTime = max(nextPhotoTime, now + 0.55)
-            }
-            if recoveryTask == nil, recoveryAttempts < 4, now >= nextPhotoTime, now - targetSince >= 1.0 {
-                tryStillFrame(scanner, payload: code.payload, now: now)
-            }
-        }
-
-        private func tryStillFrame(_ scanner: DataScannerViewController, payload: String, now: TimeInterval) {
-            recoveryAttempts += 1
-            nextPhotoTime = now + 2
-            recoveryTask = Task { [weak self, weak scanner] in
-                guard let self else { return }
-                defer { self.recoveryTask = nil }
-                guard let scanner, !Task.isCancelled,
-                      let photo = try? await scanner.capturePhoto(), let image = photo.cgImage else { return }
-                let orientation = photo.imageOrientation.visionOrientation
-                let reading = await Task.detached(priority: .userInitiated) {
-                    ScanPhotoRecovery.busNumber(in: image, orientation: orientation, matching: payload)
-                }.value
-                let completedAt = ProcessInfo.processInfo.systemUptime
-                guard !Task.isCancelled, !self.didFinish, self.targetPayload == payload,
-                      completedAt - self.targetLastSeen < 3, let number = reading else { return }
-                if self.recoveredNumber == number && completedAt - self.recoveredAt < 6 {
-                    self.finish(scanner, payload: payload, number: number, candidates: [number])
-                } else {
-                    self.recoveredNumber = number
-                    self.recoveredAt = completedAt
-                }
             }
         }
 
@@ -450,20 +451,4 @@ private func numbersBelow(_ qr: CGRect, labels: [(number: String, bounds: CGRect
 
 private extension CGRect {
     var area: CGFloat { width * height }
-}
-
-private extension UIImage.Orientation {
-    var visionOrientation: CGImagePropertyOrientation {
-        switch self {
-        case .up: return .up
-        case .upMirrored: return .upMirrored
-        case .down: return .down
-        case .downMirrored: return .downMirrored
-        case .left: return .left
-        case .leftMirrored: return .leftMirrored
-        case .right: return .right
-        case .rightMirrored: return .rightMirrored
-        @unknown default: return .up
-        }
-    }
 }
